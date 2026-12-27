@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { ensureDefaultFeeds, refreshFeeds, promoteItemToIdea } from "@/lib/sources/rss"
 import { requireAppAuth } from "@/lib/auth"
 import { assertPublicUrl } from "@/lib/security/ssrf-guard"
+import { rsshubFeedUrl, DEFAULT_RSSHUB_BASE } from "@/lib/rsshub"
 
 export const dynamic = "force-dynamic"
 
@@ -20,9 +21,11 @@ export async function GET() {
     include: { feed: { select: { name: true, category: true } } },
   })
   const okCount = feeds.filter((f) => f.lastStatus === "ok").length
+  const rsshubBaseRow = await db.settingKV.findUnique({ where: { key: "rsshub:base" } }).catch(() => null)
   return NextResponse.json({
     feeds,
     items,
+    rsshubBase: rsshubBaseRow?.value ? String(rsshubBaseRow.value) : DEFAULT_RSSHUB_BASE,
     stats: {
       total: feeds.length,
       active: feeds.filter((f) => f.active).length,
@@ -43,7 +46,7 @@ export async function POST(req: Request) {
   const __auth = await requireAppAuth(req)
   if (__auth) return __auth
   try {
-    const body = (await req.json()) as { action?: string; itemId?: string; name?: string; url?: string; category?: string; limit?: number; feedIds?: unknown }
+    const body = (await req.json()) as { action?: string; itemId?: string; name?: string; url?: string; category?: string; limit?: number; feedIds?: unknown; feeds?: unknown; activate?: boolean; rsshubBase?: string }
     const action = body.action ?? "refresh"
 
     if (action === "refresh") {
@@ -94,6 +97,76 @@ export async function POST(req: Request) {
         data: { name: name.slice(0, 60), url: url.slice(0, 500), category: (body.category ?? "自定义").slice(0, 20) },
       })
       return NextResponse.json({ feed, message: "已添加，点「刷新全部」验证连通性" })
+    }
+
+    if (action === "set-rsshub-base") {
+      // 设 RSSHub 实例 base（自托管常为本机回环，故不走 assertPublicUrl；只要求 http(s) 合法）
+      const b = String(body.rsshubBase ?? "").trim()
+      if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(b) && !/^https?:\/\/(localhost|127\.|10\.|192\.168\.|\[?::1?\]?)[:\s]/i.test(b)) {
+        return NextResponse.json({ error: "RSSHub base 需为合法 http(s) 地址（公共实例或自托管，如 https://rsshub.app 或 http://127.0.0.1:1200）" }, { status: 400 })
+      }
+      const norm = b.replace(/\/+$/, "")
+      await db.settingKV.upsert({ where: { key: "rsshub:base" }, create: { key: "rsshub:base", value: norm }, update: { value: norm } })
+      return NextResponse.json({ ok: true, rsshubBase: norm, message: `RSSHub base 已设为 ${norm}（后续 import 的 rsshub 源与刷新用它；已入库的 rsshub 源 url 需重导才换 base）` })
+    }
+
+    if (action === "import") {
+      // 批量导入源目录（如 newsnook upstream.json 过滤后的子集）：按 url 去重 + SSRF 闸；默认 active=false 防爆日刷新配额
+      // 支持两类条目：直连 {url} 与 RSSHub {rsshub_route}（后者拼 <base><route>，base 可经 rsshubBase 指定/自托管）
+      const list = Array.isArray(body.feeds) ? (body.feeds as Record<string, unknown>[]) : []
+      const activate = body.activate === true
+      const bodyBase = String(body.rsshubBase ?? "").trim()
+      if (bodyBase) {
+        await db.settingKV
+          .upsert({ where: { key: "rsshub:base" }, create: { key: "rsshub:base", value: bodyBase }, update: { value: bodyBase } })
+          .catch(() => {})
+      }
+      const storedBase = await db.settingKV.findUnique({ where: { key: "rsshub:base" } }).catch(() => null)
+      const effectiveBase = bodyBase || (storedBase?.value ? String(storedBase.value) : "")
+      let created = 0
+      let existed = 0
+      let skipped = 0
+      for (const raw of list) {
+        const name = String(raw.name ?? raw.title ?? "").trim()
+        let url = String(raw.url ?? "").trim()
+        const route = String(raw.rsshub_route ?? "").trim()
+        if (!url && route) url = rsshubFeedUrl(effectiveBase || undefined, route) // RSSHub 源：base+route
+        if (!name || !/^https?:\/\//i.test(url)) {
+          skipped++
+          continue
+        }
+        try {
+          assertPublicUrl(url) // 与新增源一致的 SSRF 闸（拒绝内网/环回/云 metadata）
+        } catch {
+          skipped++
+          continue
+        }
+        const site = (() => {
+          try {
+            return new URL(url).hostname
+          } catch {
+            return ""
+          }
+        })()
+        const cat = String(raw.category ?? "资讯（导入）").slice(0, 20)
+        const existing = await db.sourceFeed.findUnique({ where: { url } })
+        if (existing) {
+          existed++
+          continue
+        }
+        await db.sourceFeed.create({
+          data: { name: name.slice(0, 60), url: url.slice(0, 500), category: cat, site, active: activate },
+        })
+        created++
+      }
+      return NextResponse.json({
+        ok: true,
+        created,
+        existed,
+        skipped,
+        activated: activate,
+        message: `导入 ${created} 个新源（${existed} 已存在、${skipped} 跳过）；当前${activate ? "全部启用" : "默认未启用（active=false，进「源」面板按需勾选再开，避免日刷新配额爆炸）"}`,
+      })
     }
 
     return NextResponse.json({ error: `未知 action：${action}` }, { status: 400 })

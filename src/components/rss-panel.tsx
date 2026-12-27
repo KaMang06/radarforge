@@ -63,6 +63,10 @@ export function RssPanel({ onDataChange }: { onDataChange?: () => void }) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editForm, setEditForm] = useState({ name: "", url: "", category: "", proxyUrl: "" })
   const [savingEdit, setSavingEdit] = useState(false)
+  // RSSHub 实例 base（自托管；import 的 rsshub 源按它拼 URL；填一次全局生效）
+  const [rsshubBase, setRsshubBase] = useState("")
+  const [rsshubBaseInput, setRsshubBaseInput] = useState("")
+  const [savingRsshub, setSavingRsshub] = useState(false)
 
   const refresh = useCallback(async () => {
     const j = await fetch("/api/sources").then((x) => x.json()).catch(() => null)
@@ -70,6 +74,8 @@ export function RssPanel({ onDataChange }: { onDataChange?: () => void }) {
     setFeeds(j.feeds ?? [])
     setItems(j.items ?? [])
     setStats(j.stats ?? null)
+    setRsshubBase(j.rsshubBase ?? "")
+    setRsshubBaseInput((cur) => cur || j.rsshubBase || "")
   }, [])
 
   useEffect(() => {
@@ -194,6 +200,27 @@ export function RssPanel({ onDataChange }: { onDataChange?: () => void }) {
     }
   }
 
+  // 保存 RSSHub 实例 base（填一次全局生效；import 的 rsshub 源与后续刷新用它）
+  const saveRsshubBase = async () => {
+    setSavingRsshub(true)
+    try {
+      const res = await fetch("/api/sources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set-rsshub-base", rsshubBase: rsshubBaseInput.trim() }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error)
+      toast({ title: "RSSHub base 已保存", description: json.message })
+      setRsshubBase(json.rsshubBase ?? rsshubBaseInput.trim())
+      await refresh()
+    } catch (e) {
+      toast({ title: "保存失败", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setSavingRsshub(false)
+    }
+  }
+
   return (
     <Card>
       <CardHeader className="pb-2">
@@ -289,6 +316,22 @@ export function RssPanel({ onDataChange }: { onDataChange?: () => void }) {
           <Button size="sm" variant="outline" className="h-7 text-[10px] shrink-0" onClick={doAdd} disabled={adding || !newFeed.name.trim() || !newFeed.url.trim()}>
             {adding ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : null}添加
           </Button>
+        </div>
+
+        {/* RSSHub 实例 base（自托管；import 进来的 rsshub 源按它拼 URL） */}
+        <div className="flex items-center gap-1.5 flex-wrap rounded-md border border-sky-200/70 bg-sky-50/30 dark:bg-sky-950/20 p-1.5">
+          <Globe className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+          <span className="text-[10px] text-muted-foreground shrink-0">RSSHub 实例（自托管更稳）</span>
+          <Input
+            value={rsshubBaseInput}
+            onChange={(e) => setRsshubBaseInput(e.target.value)}
+            placeholder={rsshubBase || "https://rsshub.app"}
+            className="h-7 text-[11px] flex-1 min-w-[160px] font-mono"
+          />
+          <Button size="sm" variant="outline" className="h-7 text-[10px] shrink-0" onClick={() => void saveRsshubBase()} disabled={savingRsshub || !rsshubBaseInput.trim()}>
+            {savingRsshub ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : null}保存 base
+          </Button>
+          {rsshubBase && <span className="text-[9px] text-muted-foreground shrink-0">当前：{rsshubBase}</span>}
         </div>
 
         {/* 最近条目（转选题闭环） */}
