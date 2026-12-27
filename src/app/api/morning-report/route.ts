@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { chatRetry, searchWithFallback } from "@/lib/gateway"
+import { requireAppAuth } from "@/lib/auth"
 
 // ---------- GET: 列表 / 详情 ----------
 export async function GET(req: Request) {
@@ -23,6 +24,8 @@ export async function GET(req: Request) {
 // 方向三选一：topicId（点话题）> query（自由方向）> 都空 → AI 自主链
 // 自主链：雷达话题关键词聚合 → RSS 近期热点作补充证据 → 泛方向兜底
 export async function POST(req: Request) {
+  const __auth = await requireAppAuth(req)
+  if (__auth) return __auth
   try {
     const body = (await req.json()) as { topicId?: string; query?: string; count?: number }
 

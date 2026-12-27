@@ -10,7 +10,7 @@
 # 令牌缺省时明确退出（不静默跳过）。
 # =============================================================
 set -euo pipefail
-cd /home/z/my-project
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 TOKEN="${GHP:?需要 GHP 环境变量传入 GitHub 令牌（用户消息提供）}"
 REPO="hongmaple0820/radarforge"

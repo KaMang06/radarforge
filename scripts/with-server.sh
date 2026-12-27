@@ -3,7 +3,11 @@
 # 用法：bash scripts/with-server.sh <测试脚本.sh|测试脚本.py>
 # 行为：清理旧 server → 启动 next dev（Turbopack 缓存复用，秒级）→ 等 ready → 执行测试 → 退出
 set -u
-cd /home/z/my-project
+# 端口化：cd 到「本脚本所在仓库根」（不再硬编码开发机绝对路径）+ 兜底导出 DATABASE_URL
+# （沙箱回收可能清掉 env；Prisma 需 file: 绝对路径定位 db/custom.db）
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT" || { echo "[with-server] cd 仓库根失败：$REPO_ROOT"; exit 1; }
+export DATABASE_URL="${DATABASE_URL:-file:${REPO_ROOT}/db/custom.db}"
 
 TEST="$1"
 shift || true

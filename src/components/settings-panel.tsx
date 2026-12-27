@@ -73,6 +73,7 @@ interface AutomationState {
     morningReport: { enabled: boolean; time: string; direction: string }
     rssRefresh: { enabled: boolean; intervalHours: number }
     ideaRefresh: { enabled: boolean; time: string; direction: string }
+    dailyDigest: { enabled: boolean; time: string; count: number; contentTypes: string[]; autoPublish: boolean; gateOnBlock: "hold" | "force" }
   }
   log: { task: string; at: string; ok: boolean; message: string; trigger: string }[]
   last: Record<string, string>
@@ -271,6 +272,27 @@ export function SettingsPanel({ jump }: { jump?: SettingsJumpTarget | null }) {
       await loadAutomation()
     } catch {
       /* 静默 */
+    }
+  }
+
+  // 每日 digest 立即触发（走 /api/workflows，后台顺序生成 n 篇；定时则用上面保存的 dailyDigest + 外部 cron tick）
+  const runDailyDigestNow = async () => {
+    if (!automation) return
+    setAutoRunning("dailyDigest")
+    try {
+      const d = automation.config.dailyDigest
+      const res = await fetch("/api/workflows", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "dailyDigest", params: { count: d.count, contentTypes: d.contentTypes, autoPublish: d.autoPublish, gateOnBlock: d.gateOnBlock } }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error)
+      toast({ title: "每日 digest 已受理", description: `${d.count} 条（类型 ${d.contentTypes.length ? d.contentTypes.join("、") : "自主"} → 自动发布=${d.autoPublish ? "开" : "关"}），后台顺序生成，遇配额即停` })
+    } catch (e) {
+      toast({ title: "触发失败", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setAutoRunning(null)
     }
   }
 
@@ -1266,6 +1288,59 @@ export function SettingsPanel({ jump }: { jump?: SettingsJumpTarget | null }) {
                     {autoRunning === "ideaRefresh" ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <Play className="h-3 w-3 mr-1" />}立即刷新灵感
                   </Button>
                   {automation.last.ideaRefresh && <span className="text-[9px] text-muted-foreground">上次：{new Date(automation.last.ideaRefresh).toLocaleString("zh-CN")}</span>}
+                </div>
+              </div>
+
+              {/* 每日 digest（P3：n 条资讯 → 公众号；定时靠外部 cron 打 tick，立即生成走 /api/workflows） */}
+              <div className="rounded-lg border p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">每日 digest（n 条 → 公众号）</span>
+                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-muted-foreground">
+                    <input type="checkbox" checked={automation.config.dailyDigest.enabled} onChange={(e) => setAutomation((s) => (s ? { ...s, config: { ...s.config, dailyDigest: { ...s.config.dailyDigest, enabled: e.target.checked } } } : s))} className="accent-amber-500" />
+                    {automation.config.dailyDigest.enabled ? "已启用" : "未启用"}
+                  </label>
+                </div>
+                <div className="flex gap-2 items-center flex-wrap">
+                  <span className="text-[10px] text-muted-foreground shrink-0">触发时间</span>
+                  <Input value={automation.config.dailyDigest.time} onChange={(e) => setAutomation((s) => (s ? { ...s, config: { ...s.config, dailyDigest: { ...s.config.dailyDigest, time: e.target.value } } } : s))} placeholder="09:30" className="h-7 text-[11px] w-20 font-mono" />
+                  <span className="text-[10px] text-muted-foreground shrink-0">条数</span>
+                  <div className="flex items-center gap-1">
+                    {[3, 5, 8].map((n) => (
+                      <button key={n} type="button" onClick={() => setAutomation((s) => (s ? { ...s, config: { ...s.config, dailyDigest: { ...s.config.dailyDigest, count: n } } } : s))}
+                        className={automation.config.dailyDigest.count === n ? "px-2 py-0.5 rounded text-[10px] bg-amber-500 text-white" : "px-2 py-0.5 rounded text-[10px] border text-muted-foreground"}>
+                        {n}
+                      </button>
+                    ))}
+                    <Input type="number" min={1} max={10} value={automation.config.dailyDigest.count}
+                      onChange={(e) => setAutomation((s) => (s ? { ...s, config: { ...s.config, dailyDigest: { ...s.config.dailyDigest, count: Math.min(10, Math.max(1, Number(e.target.value) || 1)) } } } : s))}
+                      className="h-7 text-[11px] w-14 font-mono" />
+                  </div>
+                </div>
+                <div className="flex gap-2 items-center">
+                  <span className="text-[10px] text-muted-foreground shrink-0">类型</span>
+                  <Input value={automation.config.dailyDigest.contentTypes.join("，")}
+                    onChange={(e) => setAutomation((s) => (s ? { ...s, config: { ...s.config, dailyDigest: { ...s.config.dailyDigest, contentTypes: e.target.value.split(/[,，、\s]+/).filter(Boolean).slice(0, 12) } } } : s))}
+                    placeholder="留空 = AI 自主；多个用逗号分隔（如：AI 大模型，数码）" className="h-7 text-[11px] flex-1" />
+                </div>
+                <div className="flex gap-2 items-center flex-wrap">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-muted-foreground">
+                    <input type="checkbox" checked={automation.config.dailyDigest.autoPublish}
+                      onChange={(e) => setAutomation((s) => (s ? { ...s, config: { ...s.config, dailyDigest: { ...s.config.dailyDigest, autoPublish: e.target.checked } } } : s))} className="accent-amber-500" />
+                    生成后自动发公众号（过门禁）
+                  </label>
+                  <span className="text-[10px] text-muted-foreground">门禁拦截</span>
+                  {(["hold", "force"] as const).map((g) => (
+                    <button key={g} type="button" onClick={() => setAutomation((s) => (s ? { ...s, config: { ...s.config, dailyDigest: { ...s.config.dailyDigest, gateOnBlock: g } } } : s))}
+                      className={automation.config.dailyDigest.gateOnBlock === g ? "px-2 py-0.5 rounded text-[10px] bg-amber-500 text-white" : "px-2 py-0.5 rounded text-[10px] border text-muted-foreground"}>
+                      {g === "hold" ? "拦下待审" : "强发"}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="outline" className="h-6 text-[10px]" onClick={() => void runDailyDigestNow()} disabled={autoRunning === "dailyDigest"}>
+                    {autoRunning === "dailyDigest" ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <Play className="h-3 w-3 mr-1" />}立即生成一批
+                  </Button>
+                  <span className="text-[9px] text-muted-foreground">定时：保存配置后，外部 cron 打 /api/automation 的 tick 即补跑（docs/daily-digest-cron.md）</span>
                 </div>
               </div>
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import ZAI from 'z-ai-web-dev-sdk'
 import type { WsaPage } from '@/lib/wsa'
+import { requireAppAuth } from '@/lib/auth'
 
 /**
  * AI 早报生成接口
@@ -11,6 +12,8 @@ import type { WsaPage } from '@/lib/wsa'
  * 生成带 [n] 信源编号的早报，实现「搜索 → 汇总 → 可溯源」闭环。
  */
 export async function POST(req: NextRequest) {
+  const __auth = await requireAppAuth(req)
+  if (__auth) return __auth
   try {
     const { topic, pages } = await req.json()
 

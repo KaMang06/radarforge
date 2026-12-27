@@ -7,7 +7,7 @@
 # 日志：/tmp/sweep-v0.log、/tmp/sweep-tune.log、编排输出本文件重定向
 # =============================================================
 set -u
-cd /home/z/my-project
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 echo "=== [$(date +%H:%M:%S)] 阶段 1/3：v0 基线（m01,m02,m03，pace 90s）==="
 bash scripts/with-server.sh "node scripts/eval-set.mjs --ids m01,m02,m03 --pace 90" > /tmp/sweep-v0.log 2>&1

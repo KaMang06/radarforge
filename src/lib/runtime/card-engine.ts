@@ -11,8 +11,7 @@
 import { chromium } from "playwright"
 import { mkdir, writeFile } from "fs/promises"
 import path from "path"
-
-const ASSET_DIR = "/home/z/my-project/public/assets"
+import { ASSET_DIR } from "../paths.ts"
 
 // ---------- 模板与色板注册表（前端下拉 + 后端渲染共用） ----------
 

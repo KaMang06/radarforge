@@ -33,7 +33,8 @@ export function ensureBuiltinProviders(): void {
   registry.register(zaiImage)
   registry.register(agnesImage)
   registry.register(agnesVideo)
-  void getSettings() // 预热设置缓存（同步 isConfigured 可见）
+  // 不在 import 时预热 getSettings()：避免「模块加载即触发 DB 读」的隐式副作用（P2）。
+  // 各 provider 的 isConfigured 按需自读设置；chat()/healthCheckAll() 首次调用已 await getSettings()。
   registered = true
 }
 

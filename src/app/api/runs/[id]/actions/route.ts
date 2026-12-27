@@ -8,6 +8,7 @@ import { relayoutForRun, loadRenderClaims } from "@/lib/runtime/relayout"
 import { diffMarkdown, learnMessages, parseRules } from "@/lib/runtime/skills/radar-learn"
 import { REWRITE_TARGETS, rewriteMessages, storyboardMessages, parseStoryboard, parseDirections, directionsMessages, TTS_VOICES, splitMarkdownSections, sectionRewriteMessages, normalizeSectionRewrite, type DirectionBrief, type DirectionProposal } from "@/lib/runtime/skills/radar-rewrite"
 import { publishWechat } from "@/lib/publish/wechat"
+import { evaluatePublishGate } from "@/lib/workflows"
 import { buildPlatformExport, PLATFORMS } from "@/lib/publish/platforms"
 import { startVideoRenderInBackground, startSceneReviseInBackground, type VideoAspect, type RenderProgress, type VideoStyle, type VideoChannel, type BgmPreset, type SceneRevision } from "@/lib/runtime/video"
 import { resolveThemeId } from "@/lib/runtime/render"
@@ -366,33 +367,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (action === "publish") {
       const force = Boolean(body.force)
       if (!force) {
-        const run = await db.agentRun.findUnique({
-          where: { id },
-          include: { reviews: { orderBy: { round: "asc" } } },
-        })
-        let artifacts: Record<string, unknown> = {}
-        try {
-          artifacts = JSON.parse(run?.artifacts || "{}") as Record<string, unknown>
-        } catch {
-          /* ignore */
-        }
-        const lastReview = run?.reviews[run.reviews.length - 1] ?? null
-        const assertions = (artifacts.assertions ?? null) as
-          | { gateBlocked?: boolean; unsupportedRate?: number; total?: number; threshold?: number }
-          | null
-        const reasons: string[] = []
-        if (!lastReview) reasons.push("无审稿记录（流水线不完整）")
-        if (lastReview && lastReview.average < 7.0) reasons.push(`审稿均分 ${lastReview.average} < 7.0`)
-        if (assertions?.gateBlocked) {
-          reasons.push(
-            `原子断言无据率 ${(Number(assertions.unsupportedRate ?? 0) * 100).toFixed(0)}% > ${(Number(assertions.threshold ?? 0.3) * 100).toFixed(0)}%（${assertions.total} 条中无据过多）`,
-          )
-        }
-        if (reasons.length > 0) {
+        const gate = await evaluatePublishGate(id)
+        if (gate.blocked) {
           return NextResponse.json(
             {
-              gate: { blocked: true, reasons },
-              error: `发布门禁拦截：${reasons.join("；")}。改稿后重试，或带 force 参数强制发布（自担风险）`,
+              gate: { blocked: true, reasons: gate.reasons },
+              error: `发布门禁拦截：${gate.reasons.join("；")}。改稿后重试，或带 force 参数强制发布（自担风险）`,
             },
             { status: 400 },
           )

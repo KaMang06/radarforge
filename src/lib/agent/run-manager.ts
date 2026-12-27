@@ -1,5 +1,8 @@
 // ============================================================
 // Run Manager —— Agent 运行编排（Phase 2 核心）
+// ⚠️ 旧技能线（agent-panel 仍在线）。产线新逻辑请看 src/lib/runtime/run-manager.ts
+//    （两者同名导出 initialSteps/RunStep/create*Run/execute*，import 易混）。
+//    方向：本文件为旧技能编排，非每日 digest / 文章产线；勿在此加产线逻辑。
 // 生命周期：queued → running（五步）→ done | error
 // 五步：load-skill → context（检索注入）→ generate → review → finalize
 // 后台执行 + 前端轮询，步骤级进度落库

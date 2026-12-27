@@ -16,6 +16,7 @@ import path from 'path'
 import os from 'os'
 import AdmZip from 'adm-zip'
 import { checkSkillCompliance } from './compliance'
+import { assertPublicUrl } from '../security/ssrf-guard' // SSRF 封锁：技能安装 URL 不得指向内网/环回/云 metadata
 import { githubUrlToZip, sanitizeId, findSkillCandidates, type SkillCandidate } from './zip-struct'
 import { parseFrontmatter } from './frontmatter'
 
@@ -56,6 +57,7 @@ async function productIds(): Promise<Set<string>> {
 // ---------- 下载 ----------
 
 async function downloadZip(url: string): Promise<Buffer> {
+  assertPublicUrl(url) // 服务端 fetch 用户 URL：先封锁内网/环回/云 metadata
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT)
   try {

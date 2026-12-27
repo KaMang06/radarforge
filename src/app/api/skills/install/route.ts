@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { installFromZipBuffer } from '@/lib/skills/install'
+import { requireAppAuth } from '@/lib/auth'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -10,6 +11,8 @@ export const dynamic = 'force-dynamic'
  * 返回安装结果（含合规报告；不合规显式标注，不静默跳过）
  */
 export async function POST(req: Request) {
+  const __auth = await requireAppAuth(req)
+  if (__auth) return __auth
   try {
     const form = await req.formData()
     const file = form.get('file')

@@ -116,7 +116,7 @@ export function executeArticleRunInBackground(runId: string): void {
   void executeArticleRun(runId).finally(() => inflight.delete(runId))
 }
 
-async function executeArticleRun(runId: string): Promise<void> {
+export async function executeArticleRun(runId: string): Promise<void> {
   const run = await db.agentRun.findUnique({ where: { id: runId } })
   if (!run || run.kind !== "article" || run.status === "running" || run.status === "done") return
 

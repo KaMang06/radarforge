@@ -10,6 +10,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { chatRetry } from "@/lib/gateway"
 import { extractJson } from "@/lib/runtime/json"
+import { requireAppAuth } from "@/lib/auth"
 import { getSettings, styleProfilePrompt } from "@/lib/settings"
 
 /** 429 → 人话（配额边界不裸抛堆栈式报错） */
@@ -22,6 +23,8 @@ function friendlyError(e: unknown): { message: string; status: number } {
 }
 
 export async function POST(req: Request) {
+  const __auth = await requireAppAuth(req)
+  if (__auth) return __auth
   try {
     const t0 = Date.now()
     const body = (await req.json().catch(() => ({}))) as { direction?: string }

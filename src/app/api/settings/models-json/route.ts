@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
-import { getSettings, saveSetting, redactSettings, type AppSettings } from "@/lib/settings"
+import { getSettings, saveSetting, redactSettings, maskKey, type AppSettings } from "@/lib/settings"
 import { accountBaseUrl } from "@/lib/gateway/providers/agnes/pool"
+import { requireAppAuth } from "@/lib/auth"
 
 /**
  * models.json 协议互通（pi-ai / dsh 插件生态）
@@ -33,8 +34,15 @@ interface ImportedProvider {
   models?: ImportedModel[]
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const s = await getSettings(true)
+  // 端点默认无鉴权：一次 GET 即拖走全部密钥。默认脱敏（maskKey）；?full=1 才返回明文（互导协议用，风险自担）
+  const full = new URL(req.url).searchParams.get("full") === "1"
+  if (full) {
+    const denied = await requireAppAuth(req) // 明文导出需鉴权（配置 token 时）；未配置 fail-open
+    if (denied) return denied
+  }
+  const key = (v: string) => (full ? v : maskKey(v || ""))
   const providers: Record<string, ImportedProvider> = {}
 
   // Agnes（账号池 → pi-ai/dsh 双协议形态）
@@ -43,7 +51,7 @@ export async function GET() {
     providers.agnes = {
       baseUrl: accountBaseUrl(agnesAccounts[0] ?? ({ site: "cn", baseUrl: "" } as never)),
       api: "openai-completions",
-      accounts: agnesAccounts.map((a) => a.apiKey),
+      accounts: agnesAccounts.map((a) => key(a.apiKey)),
       capabilities: ["text", "image", "video"],
       models: [
         { id: s.agnes.chatModel, kind: "text", price: "free" },
@@ -58,7 +66,7 @@ export async function GET() {
     providers["custom-llm"] = {
       baseUrl: s.llm.baseUrl,
       api: "openai-completions",
-      apiKey: s.llm.apiKey,
+      apiKey: key(s.llm.apiKey),
       models: [{ id: s.llm.model || "default" }],
     }
   }
@@ -68,20 +76,26 @@ export async function GET() {
     providers["yuanbao-search"] = {
       baseUrl: "https://api.wsa.cloud.tencent.com/SearchPro",
       api: "tencent-searchpro",
-      apiKey: s.search.apiKey,
+      apiKey: key(s.search.apiKey),
       capabilities: ["search"],
     }
   }
 
   return NextResponse.json({
     ok: true,
+    full,
     modelsJson: { providers },
-    message: `已导出 ${Object.keys(providers).length} 个供应商（pi-ai models.json 协议；含密钥，请妥善保管）`,
+    message: full
+      ? `已导出 ${Object.keys(providers).length} 个供应商（明文 ?full=1；含密钥，仅本机互导用，妥善保管）`
+      : `已导出 ${Object.keys(providers).length} 个供应商（默认脱敏；需明文互导加 ?full=1）`,
   })
 }
 
 export async function POST(req: Request) {
   try {
+    // 导入可整体改写 LLM/Agnes 供应商配置（把流量改道到攻击者端点）→ 配置 token 后需鉴权
+    const denied = await requireAppAuth(req)
+    if (denied) return denied
     const body = (await req.json()) as { providers?: Record<string, ImportedProvider> }
     const providers = body.providers ?? {}
     const applied: string[] = []

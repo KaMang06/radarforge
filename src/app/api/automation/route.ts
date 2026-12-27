@@ -10,6 +10,7 @@ import {
   type AutomationTaskId,
 } from "@/lib/automation"
 import { db } from "@/lib/db"
+import { requireAppAuth } from "@/lib/auth"
 
 export const dynamic = "force-dynamic"
 
@@ -21,6 +22,8 @@ export async function GET() {
 
 // ---------- POST：save（存配置）/ run（立即执行）/ tick（补跑到期）/ clearLog ----------
 export async function POST(req: Request) {
+  const __auth = await requireAppAuth(req)
+  if (__auth) return __auth
   try {
     const body = (await req.json()) as {
       action?: string
@@ -37,8 +40,8 @@ export async function POST(req: Request) {
 
     if (action === "run") {
       const task = body.task
-      if (!task || !["morningReport", "rssRefresh", "ideaRefresh"].includes(task)) {
-        return NextResponse.json({ error: "task 必须是 morningReport | rssRefresh | ideaRefresh" }, { status: 400 })
+      if (!task || !["morningReport", "rssRefresh", "ideaRefresh", "dailyDigest"].includes(task)) {
+        return NextResponse.json({ error: "task 必须是 morningReport | rssRefresh | ideaRefresh | dailyDigest" }, { status: 400 })
       }
       const { config } = await getAutomationState()
       const result = await runAutomationTask(task, config)

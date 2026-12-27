@@ -7,8 +7,7 @@ import { mkdir, writeFile } from "fs/promises"
 import path from "path"
 import { getSettings } from "@/lib/settings"
 import type { HealthReport, ImageProvider } from "../types"
-
-const ASSET_DIR = "/home/z/my-project/public/assets"
+import { ASSET_DIR } from "../../paths.ts"
 
 /** 生图尺寸白名单（cover 1344×768 / 竖版 864×1152 / 方图 1024×1024） */
 export const IMAGE_SIZES = ["1344x768", "864x1152", "1024x1024"] as const

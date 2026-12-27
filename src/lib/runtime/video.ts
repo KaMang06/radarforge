@@ -54,8 +54,8 @@ import {
 
 const execFileP = promisify(execFile)
 
-const ASSET_DIR = "/home/z/my-project/public/assets"
-const TMP_ROOT = "/home/z/my-project/.videotmp"
+import { ASSET_DIR, VIDEO_TMP_DIR } from "../paths.ts"
+const TMP_ROOT = VIDEO_TMP_DIR
 
 export type VideoAspect = "9:16" | "16:9"
 export type VideoStyle = "motion" | "art"

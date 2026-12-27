@@ -10,9 +10,9 @@
 # 注意：git filter-repo 会重写全部 commit hash（worklog 中旧 hash 引用由 commit-map 映射）
 # =============================================================
 set -euo pipefail
-cd /home/z/my-project
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-BACKUP=/home/z/my-project/.cleanup-backup
+BACKUP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.cleanup-backup"
 echo ">>> [1/7] 备份将被 filter-repo 从工作区 checkout 掉的文件..."
 rm -rf "$BACKUP" && mkdir -p "$BACKUP"
 cp .env "$BACKUP/.env"                       2>/dev/null || true

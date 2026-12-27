@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { createRun, executeRunInBackground } from "@/lib/agent/run-manager"
 import { getDisabledSkills } from "@/lib/skills/state"
+import { requireAppAuth } from "@/lib/auth"
 
 export async function GET() {
   const runs = await db.agentRun.findMany({
@@ -13,6 +14,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const __auth = await requireAppAuth(req)
+  if (__auth) return __auth
   try {
     const body = (await req.json()) as { skillId?: string; input?: string }
     const skillId = (body.skillId ?? "").trim()

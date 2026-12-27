@@ -7,7 +7,7 @@
 #       远端 main 分支被逐步 fast-forward，最后一块补齐并设 upstream
 # =============================================================
 set -uo pipefail
-cd /home/z/my-project
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TOKEN="${GHP:?需要 GHP 环境变量传入令牌}"
 PHASE="${1:?用法: GHP=<token> bash scripts/push-retry.sh chunk1|chunk2|final}"
 CRED="!f(){ echo username=hongmaple0820; echo password=${TOKEN}; }; f"

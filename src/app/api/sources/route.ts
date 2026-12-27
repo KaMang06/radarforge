@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { ensureDefaultFeeds, refreshFeeds, promoteItemToIdea } from "@/lib/sources/rss"
+import { requireAppAuth } from "@/lib/auth"
+import { assertPublicUrl } from "@/lib/security/ssrf-guard"
 
 export const dynamic = "force-dynamic"
 
@@ -38,6 +40,8 @@ export async function GET() {
 // body.feedIds?: string[] → 只刷指定源（与 PATCH url 变更重抓的定向能力对称，方案 D6；
 // 不传即全量——既有调用方零影响）
 export async function POST(req: Request) {
+  const __auth = await requireAppAuth(req)
+  if (__auth) return __auth
   try {
     const body = (await req.json()) as { action?: string; itemId?: string; name?: string; url?: string; category?: string; limit?: number; feedIds?: unknown }
     const action = body.action ?? "refresh"
@@ -79,6 +83,11 @@ export async function POST(req: Request) {
       const url = (body.url ?? "").trim()
       if (!name || !url) return NextResponse.json({ error: "name 和 url 不能为空" }, { status: 400 })
       if (!/^https?:\/\//i.test(url)) return NextResponse.json({ error: "url 必须以 http(s):// 开头" }, { status: 400 })
+      try {
+        assertPublicUrl(url) // SSRF：拒绝把源指向内网/环回/云 metadata（攻击者可控 URL 入口）
+      } catch (e) {
+        return NextResponse.json({ error: (e as Error).message }, { status: 400 })
+      }
       const exists = await db.sourceFeed.findUnique({ where: { url } })
       if (exists) return NextResponse.json({ error: "该源已存在" }, { status: 400 })
       const feed = await db.sourceFeed.create({
@@ -101,6 +110,8 @@ export async function POST(req: Request) {
 //   - proxyUrl：空串 = 清除按源代理；非空须 http(s):// 前缀
 //   - 历史条目全部保留（对比删除重建的级联丢失）
 export async function PATCH(req: Request) {
+  const __auth = await requireAppAuth(req)
+  if (__auth) return __auth
   try {
     const body = (await req.json()) as {
       id?: string
@@ -139,6 +150,11 @@ export async function PATCH(req: Request) {
       const url = body.url.trim()
       if (!url) return NextResponse.json({ error: "url 不能为空" }, { status: 400 })
       if (!/^https?:\/\//i.test(url)) return NextResponse.json({ error: "url 必须以 http(s):// 开头" }, { status: 400 })
+      try {
+        assertPublicUrl(url) // SSRF：编辑 url 同样拒绝内网/环回/云 metadata
+      } catch (e) {
+        return NextResponse.json({ error: (e as Error).message }, { status: 400 })
+      }
       if (url !== existing.url) {
         const dup = await db.sourceFeed.findUnique({ where: { url } })
         if (dup && dup.id !== body.id) return NextResponse.json({ error: "该 url 已被其他源使用" }, { status: 400 })

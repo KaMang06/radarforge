@@ -15,7 +15,8 @@ import { readFile, mkdir, stat } from "fs/promises"
 import path from "path"
 import { mustResolve } from "@/lib/media/binaries"
 
-const ENGINE_DIR = "/home/z/my-project/public/engine/art-motion"
+import { ART_ENGINE_DIR } from "../paths.ts"
+const ENGINE_DIR = ART_ENGINE_DIR
 
 // ---------- clip spec 契约（clip_schema.json 的 TS 化子集） ----------
 

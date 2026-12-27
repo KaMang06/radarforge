@@ -26,6 +26,7 @@ import {
   exportMcpServersJson,
 } from "@/lib/agent/mcp-client"
 import { loadMcpConfig } from "@/lib/mcp/config"
+import { requireAppAuth } from "@/lib/auth"
 
 export async function GET() {
   await seedDefaultServer()
@@ -64,6 +65,9 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    // RCE 收口：stdio create/test 可 spawn 任意命令 → 配置 RADARFORGE_TOKEN 后需鉴权（未配置 fail-open 保持本机现状）
+    const denied = await requireAppAuth(req)
+    if (denied) return denied
     const body = (await req.json()) as {
       action?: "create" | "test" | "delete" | "toggle" | "import" | "export" | "sync-tools"
       name?: string
